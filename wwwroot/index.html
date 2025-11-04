@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lab7 - Management System</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+</head>
+<body>
+    <div id="app">
+        <!-- Navigation -->
+        <nav class="glass-nav">
+            <div class="nav-container">
+                <div class="nav-links">
+                    <button @click="activeTab = 'products'" :class="{ active: activeTab === 'products' }" class="nav-btn" title="Sản phẩm">
+                        <i class="fas fa-box"></i>
+                    </button>
+                    <button @click="activeTab = 'orders'" :class="{ active: activeTab === 'orders' }" class="nav-btn" title="Đơn hàng">
+                        <i class="fas fa-shopping-cart"></i>
+                    </button>
+                    <button @click="activeTab = 'blog'" :class="{ active: activeTab === 'blog' }" class="nav-btn" title="Blog">
+                        <i class="fas fa-blog"></i>
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Message Notification -->
+        <div v-if="message" class="message-notification">
+            <div :class="['message', messageType]">{{ message }}</div>
+        </div>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Products Tab -->
+            <div v-if="activeTab === 'products'" class="tab-content">
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h2>Quản lý Sản phẩm</h2>
+                        <button @click="showProductForm = true; editingProduct = null" class="btn-icon btn-primary" title="Thêm sản phẩm">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+
+                    <!-- Product Form -->
+                    <div v-if="showProductForm" class="glass-form">
+                        <h3>{{ editingProduct ? 'Chỉnh sửa' : 'Thêm mới' }} Sản phẩm</h3>
+                        <form @submit.prevent="saveProduct">
+                            <div class="form-group">
+                                <label>Tên sản phẩm</label>
+                                <input v-model="productForm.name" type="text" required class="glass-input">
+                            </div>
+                            <div class="form-group">
+                                <label>Giá</label>
+                                <input v-model="productForm.price" type="number" step="0.01" min="0" required class="glass-input">
+                            </div>
+                            <div class="form-group">
+                                <label>Danh mục</label>
+                                <input v-model="productForm.category" type="text" required class="glass-input">
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn-icon btn-primary" title="Lưu">
+                                    <i class="fas fa-check"></i>
+                                </button>
+                                <button type="button" @click="cancelProductForm" class="btn-icon btn-secondary" title="Hủy">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Products List -->
+                    <div class="products-grid">
+                        <div v-for="product in products" :key="product.id" class="glass-card product-card">
+                            <div class="product-info">
+                                <h3>{{ product.name }}</h3>
+                                <p class="price">{{ formatPrice(product.price) }}</p>
+                                <p class="category">{{ product.category }}</p>
+                            </div>
+                            <div class="product-actions">
+                                <button @click="editProduct(product)" class="btn-icon btn-edit" title="Sửa">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button @click="deleteProduct(product.id)" class="btn-icon btn-delete" title="Xóa">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Orders Tab -->
+            <div v-if="activeTab === 'orders'" class="tab-content">
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h2>Quản lý Đơn hàng</h2>
+                        <button @click="showOrderForm = true" class="btn-icon btn-primary" title="Tạo đơn hàng">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+
+                    <!-- Order Form -->
+                    <div v-if="showOrderForm" class="glass-form">
+                        <h3>Tạo Đơn hàng Mới</h3>
+                        <form @submit.prevent="createOrder">
+                            <div class="form-group">
+                                <label>Tên khách hàng</label>
+                                <input v-model="orderForm.customerName" type="text" required class="glass-input">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Sản phẩm</label>
+                                <div v-for="(item, index) in orderForm.items" :key="index" class="order-item-row">
+                                    <select v-model="item.productId" required class="glass-input">
+                                        <option value="">Chọn sản phẩm</option>
+                                        <option v-for="p in products" :key="p.id" :value="p.id">
+                                            {{ p.name }} - {{ formatPrice(p.price) }}
+                                        </option>
+                                    </select>
+                                    <input v-model.number="item.quantity" type="number" min="1" required 
+                                           placeholder="Số lượng" class="glass-input">
+                                    <button type="button" @click="removeOrderItem(index)" class="btn-icon btn-delete" title="Xóa">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                                <button type="button" @click="addOrderItem" class="btn-icon btn-secondary" title="Thêm sản phẩm">
+                                    <i class="fas fa-plus"></i>
+                                </button>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="total-label">Tổng tiền: {{ formatPrice(calculateOrderTotal) }}</label>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn-icon btn-primary" title="Tạo đơn hàng">
+                                    <i class="fas fa-check"></i>
+                                </button>
+                                <button type="button" @click="cancelOrderForm" class="btn-icon btn-secondary" title="Hủy">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Orders List -->
+                    <div class="orders-list">
+                        <div v-for="order in orders" :key="order.id" class="glass-card order-card">
+                            <div class="order-header">
+                                <h3>Đơn hàng #{{ order.id }}</h3>
+                                <p>Khách hàng: {{ order.customerName }}</p>
+                                <p>Ngày đặt: {{ formatDate(order.orderDate) }}</p>
+                            </div>
+                            <div class="order-items">
+                                <h4>Sản phẩm:</h4>
+                                <ul>
+                                    <li v-for="item in order.items" :key="item.id">
+                                        Sản phẩm ID: {{ item.productId }} - Số lượng: {{ item.quantity }}
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Blog Tab -->
+            <div v-if="activeTab === 'blog'" class="tab-content">
+                <div v-if="selectedPost === null" class="posts-list">
+                    <div v-for="post in posts" :key="post.id" class="glass-card post-card" @click="selectPost(post.id)">
+                        <h2>{{ post.title }}</h2>
+                        <p class="post-preview">{{ post.content.substring(0, 150) }}...</p>
+                        <p class="comment-count">{{ post.comments?.length || 0 }} bình luận</p>
+                    </div>
+                </div>
+
+                <!-- Post Detail -->
+                <div v-if="selectedPost !== null" class="post-detail">
+                    <button @click="selectedPost = null" class="btn-icon btn-back" title="Quay lại">
+                        <i class="fas fa-arrow-left"></i>
+                    </button>
+                    <div class="glass-card post-detail-card">
+                        <h1>{{ selectedPost.title }}</h1>
+                        <!-- Post Images -->
+                        <div class="post-images">
+                            <img src="img/1.jpg" alt="Apollo IE Image 1" class="post-image">
+                            <img src="img/2.jpg" alt="Apollo IE Image 2" class="post-image">
+                            <img src="img/3.jpg" alt="Apollo IE Image 3" class="post-image">
+                        </div>
+                        <p class="post-content">{{ selectedPost.content }}</p>
+                    </div>
+
+                    <!-- Comments Section -->
+                    <div class="glass-card comments-section">
+                        <h2>Bình luận ({{ comments.length }})</h2>
+                        
+                        <!-- Add Comment Form -->
+                        <div class="glass-form comment-form">
+                            <h3>Thêm bình luận</h3>
+                            <form @submit.prevent="addComment">
+                                <div class="form-group">
+                                    <label>Tác giả</label>
+                                    <input v-model="commentForm.author" type="text" required 
+                                           class="glass-input" placeholder="Tên của bạn">
+                                </div>
+                                <div class="form-group">
+                                    <label>Nội dung</label>
+                                    <textarea v-model="commentForm.text" required 
+                                              class="glass-input" rows="4" placeholder="Viết bình luận..."></textarea>
+                                </div>
+                                <button type="submit" class="btn-icon btn-primary" title="Gửi bình luận">
+                                    <i class="fas fa-paper-plane"></i>
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Comments List -->
+                        <div class="comments-list">
+                            <div v-for="comment in comments" :key="comment.id" class="glass-card comment-card">
+                                <h4>{{ comment.author }}</h4>
+                                <p>{{ comment.text }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
